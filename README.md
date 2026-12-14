@@ -191,6 +191,32 @@ If the services keep restarting with "Network is unreachable" for an IPv6 addres
 `SQL_SERVER=192.168.65.254,1433` in `.env`, Docker Desktop's IPv4 address for this
 computer, and run `docker compose up -d` again.
 
+## Run on Kubernetes
+
+The `k8s` folder runs the same images on Kubernetes, for example the one built into
+Docker Desktop: a Kafka broker, the three services and the web app in the
+`simpletasks` namespace. Like Compose, it uses your existing SQL Server. Stop the
+Compose and Visual Studio runs first, because all of them use port 5080.
+
+1. Create the secrets file and fill it in with the same values as `.env`:
+
+```powershell
+Copy-Item k8s/secrets.env.example k8s/secrets.env
+notepad k8s/secrets.env
+```
+
+2. Check the settings at the top of `k8s/kustomization.yaml`: `SQL_SERVER`, `PUBLIC_URL`
+   and the image tag.
+3. Deploy, then watch the pods start:
+
+```powershell
+kubectl apply -k k8s
+kubectl get pods -n simpletasks -w
+```
+
+The app opens at http://localhost:5080. To remove everything except your SQL data, run
+`kubectl delete -k k8s`.
+
 ## Run the tests
 
 Docker Desktop must be running. The integration and end-to-end tests use

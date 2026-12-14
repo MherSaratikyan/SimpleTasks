@@ -1,0 +1,41 @@
+# Deploy with: kubectl apply -k k8s
+# First copy secrets.env.example to secrets.env and fill it in (secrets.env is git-ignored).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: simpletasks
+
+resources:
+  - namespace.yaml
+  - kafka.yaml
+  - identity.yaml
+  - work.yaml
+  - notifications.yaml
+  - web.yaml
+
+configMapGenerator:
+  - name: simpletasks-config
+    literals:
+      # Your existing SQL Server. host.docker.internal reaches this computer from Docker Desktop's
+      # Kubernetes; if it resolves to an unreachable IPv6 address, use 192.168.65.254,1433 instead.
+      - SQL_SERVER=host.docker.internal,1433
+      - SQL_DATABASE=SimpleTasks
+      # The address people open; invite and reset emails link to it.
+      - PUBLIC_URL=http://localhost:5080
+      # Minutes without activity before someone has to log in again.
+      - SESSION_MINUTES=30
+      - KAFKA_BOOTSTRAP=kafka:9092
+
+secretGenerator:
+  - name: simpletasks-secrets
+    envs:
+      - secrets.env
+
+images:
+  - name: saratikyan/simpletasks-identity
+    newTag: latest
+  - name: saratikyan/simpletasks-work
+    newTag: latest
+  - name: saratikyan/simpletasks-notifications
+    newTag: latest
+  - name: saratikyan/simpletasks-web
+    newTag: latest

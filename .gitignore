@@ -10,3 +10,4 @@
 SimpleTasks/appsettings.json
 appsettings.Development.json
 TestResults/
+k8s/secrets.env

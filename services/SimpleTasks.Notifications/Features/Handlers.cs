@@ -141,7 +141,7 @@ public sealed class TicketReadyForReviewHandler(NotificationWriter writer) : IEv
 {
     public Task HandleAsync(TicketReadyForReview message, CancellationToken ct) =>
         writer.NotifyAsync(message.QaOwnerId, NotificationType.ReviewRequested,
-            $"{message.Key} is ready for your review", message.Title, message.Key, ct);
+            $"{message.Key} is ready for QA", message.Title, message.Key, ct);
 }
 
 /// <summary>Forgets a deleted project's tickets: their copies, reminders and bell items.</summary>
@@ -156,5 +156,27 @@ public sealed class ProjectDeletedHandler(NotificationsDb db) : IEventHandler<Pr
         // Bell items link to /tickets/KEY-123; the dash keeps project ST from matching STX.
         var prefix = $"/tickets/{message.ProjectKey}-";
         db.Notifications.RemoveRange(await db.Notifications.Where(item => item.Url.StartsWith(prefix)).ToListAsync(ct));
+    }
+}
+
+/// <summary>Drops a deleted account's bell, reminders and email settings. The inactive copy stops new ones.</summary>
+// shortcut: UserChanged and UserDeleted are separate topics, so a UserChanged still in flight could re-activate the copy; add a deleted flag if that is ever seen.
+public sealed class UserDeletedHandler(NotificationsDb db) : IEventHandler<UserDeleted>
+{
+    public async Task HandleAsync(UserDeleted message, CancellationToken ct)
+    {
+        var id = message.UserId;
+        var user = await db.Users.FindAsync([id], ct);
+        if (user is null)
+        {
+            db.Users.Add(new UserCopy { Id = id, IsActive = false });
+        }
+        else
+        {
+            user.IsActive = false;
+        }
+        db.Notifications.RemoveRange(await db.Notifications.Where(item => item.UserId == id).ToListAsync(ct));
+        db.Reminders.RemoveRange(await db.Reminders.Where(reminder => reminder.UserId == id).ToListAsync(ct));
+        db.EmailOptOuts.RemoveRange(await db.EmailOptOuts.Where(optOut => optOut.UserId == id).ToListAsync(ct));
     }
 }

@@ -15,6 +15,7 @@ builder.Services.AddScoped<ProjectGate>();
 builder.Services.AddScoped<LegacyTaskImport>();
 builder.Services.AddMessaging<WorkDb>("work", messaging => messaging
     .Handle<UserChanged, UserChangedHandler>()
+    .Handle<UserDeleted, UserDeletedHandler>()
     .Handle<ProjectMembershipGranted, ProjectMembershipGrantedHandler>());
 
 var app = builder.Build();

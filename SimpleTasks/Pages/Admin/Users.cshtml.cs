@@ -25,4 +25,16 @@ public class UsersModel(IdentityClient identity) : PageBase
         await AttemptAsync(() => identity.SetActiveAsync(id, isActive, ct), isActive ? "User reactivated." : "User deactivated.");
         return RedirectToPage();
     }
+
+    public async Task<IActionResult> OnPostDeleteAsync(Guid id, string email, CancellationToken ct)
+    {
+        await AttemptAsync(() => identity.DeleteUserAsync(id, ct), $"Deleted the account for {email}.");
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostCancelInviteAsync(Guid id, string email, CancellationToken ct)
+    {
+        await AttemptAsync(() => identity.CancelInviteAsync(id, ct), $"Cancelled the invite for {email}.");
+        return RedirectToPage();
+    }
 }

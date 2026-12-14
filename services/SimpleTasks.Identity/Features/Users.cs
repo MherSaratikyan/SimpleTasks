@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SimpleTasks.Contracts;
 using SimpleTasks.Identity.Data;
 using SimpleTasks.Messaging;
 using SimpleTasks.ServiceDefaults;
@@ -57,6 +58,24 @@ public static class Users
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         });
+        admin.MapDelete("/{id:guid}", async (Guid id, HttpContext http, IdentityDb db, CancellationToken ct) =>
+        {
+            if (id == http.User.UserId())
+            {
+                return Results.BadRequest(new { error = "You can't delete your own account." });
+            }
+            var user = await db.Users.FindAsync([id], ct);
+            if (user is null)
+            {
+                return Results.NotFound();
+            }
+            db.PasswordResets.RemoveRange(await db.PasswordResets.Where(reset => reset.UserId == id).ToListAsync(ct));
+            db.Users.Remove(user);
+            db.Publish(new UserDeleted(id));
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        });
+
     }
 
     private static readonly System.Linq.Expressions.Expression<Func<User, UserView>> ToView = user =>

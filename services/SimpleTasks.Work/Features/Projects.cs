@@ -313,3 +313,19 @@ public sealed class ProjectMembershipGrantedHandler(WorkDb db) : IEventHandler<P
         }
     }
 }
+
+/// <summary>
+/// A deleted account leaves every project. Its copy stays, marked inactive, so the name
+/// still shows on the tickets, comments and history it touched.
+/// </summary>
+public sealed class UserDeletedHandler(WorkDb db) : IEventHandler<UserDeleted>
+{
+    public async Task HandleAsync(UserDeleted message, CancellationToken ct)
+    {
+        if (await db.Users.FindAsync([message.UserId], ct) is { } user)
+        {
+            user.IsActive = false;
+        }
+        db.ProjectMembers.RemoveRange(await db.ProjectMembers.Where(member => member.UserId == message.UserId).ToListAsync(ct));
+    }
+}

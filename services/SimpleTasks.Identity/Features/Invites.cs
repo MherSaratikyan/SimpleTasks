@@ -40,6 +40,12 @@ public static class Invites
             await db.SaveChangesAsync(ct);
             return Results.Ok(new InviteView(invite.Id, invite.Email, null, invite.ExpiresAt, null));
         });
+        // Cancelling removes the invite, so its link stops working. Accepted ones stay as a record.
+        group.MapDelete("/{id:guid}", async (Guid id, IdentityDb db, CancellationToken ct) =>
+            await db.Invites.Where(invite => invite.Id == id && invite.AcceptedAt == null).ExecuteDeleteAsync(ct) == 0
+                ? Results.NotFound()
+                : Results.NoContent());
+
     }
 
     public static bool IsEmail(string email) =>

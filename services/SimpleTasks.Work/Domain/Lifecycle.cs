@@ -57,9 +57,9 @@ public static class TicketLifecycle
         ticket.AssignedAt = assignee is null ? null : now;
     }
 
-    /// <summary>The QA owner is asked to review when a ticket enters In Review, or is given one while there.</summary>
+    /// <summary>The QA owner is asked to test when a ticket enters Ready for QA, or is given one while there.</summary>
     public static bool ShouldRequestReview(TicketStatus before, TicketStatus after, Guid? qaBefore, Guid? qaAfter) =>
-        qaAfter is not null && after == TicketStatus.InReview && (before != TicketStatus.InReview || qaBefore != qaAfter);
+        qaAfter is not null && after == TicketStatus.ReadyForQa && (before != TicketStatus.ReadyForQa || qaBefore != qaAfter);
 }
 
 public sealed record StatsTicket(
@@ -67,7 +67,7 @@ public sealed record StatsTicket(
 
 public sealed record StatsStatusChange(Guid TicketId, Guid? ActorId, DateTime At, TicketStatus? From, TicketStatus To);
 
-public sealed record DayStats(DateOnly Date, int Opened, int Closed, int ToDo, int InProgress, int InReview, int Done);
+public sealed record DayStats(DateOnly Date, int Opened, int Closed, int ToDo, int InProgress, int InReview, int ReadyForQa, int Done);
 public sealed record PersonStats(Guid UserId, int Completed, int OpenAssigned);
 public sealed record ProjectStats(Guid ProjectId, int Opened, int Closed, int Open);
 public sealed record StatusTotal(TicketStatus Status, int Count);
@@ -113,11 +113,12 @@ public static class Statistics
                 dayMoves.Count(change => change.To == TicketStatus.ToDo),
                 dayMoves.Count(change => change.To == TicketStatus.InProgress),
                 dayMoves.Count(change => change.To == TicketStatus.InReview),
+                dayMoves.Count(change => change.To == TicketStatus.ReadyForQa),
                 dayMoves.Count(change => change.To == TicketStatus.Done)));
         }
 
         var open = tickets.Where(ticket => ticket.Status != TicketStatus.Done).ToList();
-        var byStatus = Enum.GetValues<TicketStatus>()
+        var byStatus = TicketStatuses.InOrder
             .Select(status => new StatusTotal(status, tickets.Count(ticket => ticket.Status == status)))
             .ToList();
 

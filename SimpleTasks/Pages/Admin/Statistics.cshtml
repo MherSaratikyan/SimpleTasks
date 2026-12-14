@@ -100,14 +100,14 @@
 <details class="table-view">
     <summary>Show the daily numbers as a table</summary>
     <div class="table-card"><table class="issue-table">
-        <thead><tr><th>Day</th><th class="num">Opened</th><th class="num">Closed</th><th class="num">To To Do</th><th class="num">To In Progress</th><th class="num">To In Review</th><th class="num">To Done</th></tr></thead>
+        <thead><tr><th>Day</th><th class="num">Opened</th><th class="num">Closed</th><th class="num">To To Do</th><th class="num">To In Progress</th><th class="num">To In Review</th><th class="num">To Ready for QA</th><th class="num">To Done</th></tr></thead>
         <tbody>
             @foreach (var day in stats.Days.Reverse())
             {
                 <tr>
                     <td>@day.Date.ToString("dd MMM yyyy")</td>
                     <td class="num">@day.Opened</td><td class="num">@day.Closed</td><td class="num">@day.ToDo</td>
-                    <td class="num">@day.InProgress</td><td class="num">@day.InReview</td><td class="num">@day.Done</td>
+                    <td class="num">@day.InProgress</td><td class="num">@day.InReview</td><td class="num">@day.ReadyForQa</td><td class="num">@day.Done</td>
                 </tr>
             }
         </tbody>

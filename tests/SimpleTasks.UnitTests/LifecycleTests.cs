@@ -56,12 +56,13 @@ public class TicketLifecycleTests
     }
 
     [Theory]
-    [InlineData(TicketStatus.InProgress, TicketStatus.InReview, true, true, true)]
-    [InlineData(TicketStatus.InProgress, TicketStatus.InReview, false, false, false)]
-    [InlineData(TicketStatus.InReview, TicketStatus.InReview, true, true, false)]
-    [InlineData(TicketStatus.InReview, TicketStatus.InReview, false, true, true)]
-    [InlineData(TicketStatus.InReview, TicketStatus.Done, true, true, false)]
-    public void Review_is_requested_on_entering_review_or_getting_a_new_qa_owner(
+    [InlineData(TicketStatus.InReview, TicketStatus.ReadyForQa, true, true, true)]
+    [InlineData(TicketStatus.InReview, TicketStatus.ReadyForQa, false, false, false)]
+    [InlineData(TicketStatus.ReadyForQa, TicketStatus.ReadyForQa, true, true, false)]
+    [InlineData(TicketStatus.ReadyForQa, TicketStatus.ReadyForQa, false, true, true)]
+    [InlineData(TicketStatus.ReadyForQa, TicketStatus.Done, true, true, false)]
+    [InlineData(TicketStatus.InProgress, TicketStatus.InReview, true, true, false)]
+    public void Qa_is_requested_on_entering_ready_for_qa_or_getting_a_new_qa_owner(
         TicketStatus before, TicketStatus after, bool hadQa, bool hasQa, bool expected)
     {
         Guid? qaBefore = hadQa ? Alice : null;
@@ -70,8 +71,8 @@ public class TicketLifecycleTests
     }
 
     [Fact]
-    public void A_changed_qa_owner_in_review_is_asked_too() =>
-        Assert.True(TicketLifecycle.ShouldRequestReview(TicketStatus.InReview, TicketStatus.InReview, Alice, Bob));
+    public void A_changed_qa_owner_in_ready_for_qa_is_asked_too() =>
+        Assert.True(TicketLifecycle.ShouldRequestReview(TicketStatus.ReadyForQa, TicketStatus.ReadyForQa, Alice, Bob));
 }
 
 public class StatisticsTests
@@ -117,6 +118,22 @@ public class StatisticsTests
         var alice = Assert.Single(result.People);
         Assert.Equal((1, 1), (alice.Completed, alice.OpenAssigned));
         Assert.Equal(1, result.Projects.Single(project => project.ProjectId == ProjectB).Open);
+    }
+
+    [Fact]
+    public void Ready_for_qa_is_counted_and_listed_between_review_and_done()
+    {
+        var ticket = Guid.NewGuid();
+        var tickets = new List<StatsTicket> { new(ticket, ProjectA, At(2), null, TicketStatus.ReadyForQa, Alice) };
+        var changes = new List<StatsStatusChange> { new(ticket, Alice, At(3), TicketStatus.InReview, TicketStatus.ReadyForQa) };
+
+        var result = Statistics.Calculate(tickets, changes, First, Last, TimeZoneInfo.Utc);
+
+        Assert.Equal(1, result.Days.Single(day => day.Date == new DateOnly(2026, 11, 3)).ReadyForQa);
+        Assert.Equal(1, result.CurrentlyOpen);
+        Assert.Equal(
+            [TicketStatus.ToDo, TicketStatus.InProgress, TicketStatus.InReview, TicketStatus.ReadyForQa, TicketStatus.Done],
+            result.CurrentByStatus.Select(total => total.Status));
     }
 
     [Fact]

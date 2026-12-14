@@ -5,7 +5,7 @@ namespace SimpleTasks.Services;
 
 public static class Ui
 {
-    public static readonly TicketStatus[] Statuses = Enum.GetValues<TicketStatus>();
+    public static readonly TicketStatus[] Statuses = TicketStatuses.InOrder;
 
     private const string IconSprite = "/icons.svg?v=2";
 
@@ -34,6 +34,7 @@ public static class Ui
         TicketStatus.ToDo => "To Do",
         TicketStatus.InProgress => "In Progress",
         TicketStatus.InReview => "In Review",
+        TicketStatus.ReadyForQa => "Ready for QA",
         _ => "Done"
     };
 
@@ -41,6 +42,7 @@ public static class Ui
     {
         TicketStatus.InProgress => "lozenge-progress",
         TicketStatus.InReview => "lozenge-review",
+        TicketStatus.ReadyForQa => "lozenge-qa",
         TicketStatus.Done => "lozenge-done",
         _ => "lozenge-todo"
     };
@@ -59,7 +61,7 @@ public static class Ui
         NotificationType.EstimateChanged => "An estimate changes",
         NotificationType.EstimateAlert => "A ticket reaches 80% or exceeds its estimate",
         NotificationType.DueReminder => "Due date reminders",
-        NotificationType.ReviewRequested => "A ticket I'm QA owner for is ready for review",
+        NotificationType.ReviewRequested => "A ticket I'm QA owner for is ready for QA",
         _ => "My own reminders"
     };
 

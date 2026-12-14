@@ -31,6 +31,7 @@ else
 
 builder.Services.AddMessaging<NotificationsDb>("notifications", messaging => messaging
     .Handle<UserChanged, UserChangedHandler>()
+    .Handle<UserDeleted, UserDeletedHandler>()
     .Handle<InviteCreated, InviteCreatedHandler>()
     .Handle<PasswordResetRequested, PasswordResetRequestedHandler>()
     .Handle<TicketChanged, TicketChangedHandler>()

@@ -39,6 +39,7 @@ public class StatisticsModel(WorkClient work) : PageBase
         toDo = Stats.Days.Select(day => day.ToDo),
         inProgress = Stats.Days.Select(day => day.InProgress),
         inReview = Stats.Days.Select(day => day.InReview),
+        readyForQa = Stats.Days.Select(day => day.ReadyForQa),
         done = Stats.Days.Select(day => day.Done),
         current = Stats.CurrentByStatus.Select(item => new { status = item.Status.Name(), count = item.Count })
     });

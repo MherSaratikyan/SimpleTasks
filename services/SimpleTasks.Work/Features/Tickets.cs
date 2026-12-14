@@ -455,6 +455,7 @@ public static class Tickets
         TicketStatus.ToDo => "To Do",
         TicketStatus.InProgress => "In Progress",
         TicketStatus.InReview => "In Review",
+        TicketStatus.ReadyForQa => "Ready for QA",
         _ => "Done"
     };
 

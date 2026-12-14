@@ -34,7 +34,7 @@ public sealed record SaveTicket(
     string Title, string? Description, TicketType Type, TicketPriority Priority, Guid? AssigneeId,
     string? Estimate, DateTime? DueAt, IReadOnlyList<Guid>? LabelIds, Guid? QaOwnerId);
 
-public sealed record DayStats(DateOnly Date, int Opened, int Closed, int ToDo, int InProgress, int InReview, int Done);
+public sealed record DayStats(DateOnly Date, int Opened, int Closed, int ToDo, int InProgress, int InReview, int ReadyForQa, int Done);
 public sealed record StatusTotal(TicketStatus Status, int Count);
 public sealed record PersonRow(Guid UserId, string Name, int Completed, int OpenAssigned);
 public sealed record ProjectRow(string Key, string Name, int Opened, int Closed, int Open);
@@ -228,6 +228,8 @@ public sealed class IdentityClient(HttpClient http) : ServiceClient(http)
     public Task<List<InviteView>> InvitesAsync(CancellationToken ct) => GetAsync<List<InviteView>>("/api/invites", ct);
     public Task InviteAsync(string email, CancellationToken ct) => SendAsync(HttpMethod.Post, "/api/invites", new { email }, ct);
     public Task SetActiveAsync(Guid id, bool isActive, CancellationToken ct) => SendAsync(HttpMethod.Post, $"/api/users/{id}/active", new { isActive }, ct);
+    public Task DeleteUserAsync(Guid id, CancellationToken ct) => SendAsync(HttpMethod.Delete, $"/api/users/{id}", null, ct);
+    public Task CancelInviteAsync(Guid id, CancellationToken ct) => SendAsync(HttpMethod.Delete, $"/api/invites/{id}", null, ct);
     public Task SetTimeZoneAsync(string timeZoneId, CancellationToken ct) => SendAsync(HttpMethod.Put, "/api/me", new { timeZoneId }, ct);
 }
 

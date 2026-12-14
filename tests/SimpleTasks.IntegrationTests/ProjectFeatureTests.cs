@@ -48,6 +48,52 @@ public class ProjectFeatureTests(SystemFixture system)
     private static Task<HttpResponseMessage> MoveAsync(TestUser user, string ticket, TicketStatus status) =>
         user.Work.PostAsJsonAsync($"/api/tickets/{ticket}/move", new { status });
 
+    private sealed record Member(Guid UserId);
+    private sealed record Invite(Guid Id);
+
+    [Fact]
+    public async Task Deleting_an_account_removes_the_login_memberships_and_notifications()
+    {
+        var admin = await system.AdminAsync();
+        var project = await ProjectAsync(admin);
+        var member = await MemberAsync(admin, project);
+        await TicketAsync(admin, project, assigneeId: member.Id);
+        await SystemFixture.WaitUntilAsync(async () =>
+            (await member.Notifications.GetFromJsonAsync<Feed>("/api/notifications"))!.Items.Count > 0, "the assignment notification");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.Identity.DeleteAsync($"/api/users/{admin.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.Identity.DeleteAsync($"/api/users/{admin.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.Identity.DeleteAsync($"/api/users/{member.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.Identity.DeleteAsync($"/api/users/{member.Id}")).StatusCode);
+
+        Assert.False((await system.InternalClient().PostAsJsonAsync("/internal/tokens", new { userId = member.Id })).IsSuccessStatusCode);
+        await SystemFixture.WaitUntilAsync(async () =>
+            (await admin.Work.GetFromJsonAsync<List<Member>>($"/api/projects/{project}/members"))!.All(item => item.UserId != member.Id),
+            "the member to leave the project");
+        await SystemFixture.WaitUntilAsync(async () =>
+            (await member.Notifications.GetFromJsonAsync<Feed>("/api/notifications"))!.Items.Count == 0, "the notifications to be removed");
+
+        // The email is free again, so the person can be invited back.
+        (await admin.Identity.PostAsJsonAsync("/api/invites", new { email = member.Email })).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task Cancelling_an_invite_makes_its_link_stop_working()
+    {
+        var admin = await system.AdminAsync();
+        var member = await MemberAsync(admin, await ProjectAsync(admin));
+        var email = $"{Guid.NewGuid():N}@example.test";
+        var created = await admin.Identity.PostAsJsonAsync("/api/invites", new { email });
+        var invite = (await created.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<Invite>())!;
+        var token = await system.LinkTokenAsync(email, "You're invited");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.Identity.DeleteAsync($"/api/invites/{invite.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.Identity.DeleteAsync($"/api/invites/{invite.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.Identity.DeleteAsync($"/api/invites/{invite.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await system.InternalClient().GetAsync($"/internal/password-token?token={Uri.EscapeDataString(token)}")).StatusCode);
+    }
+
     [Fact]
     public async Task Deleting_a_project_needs_a_site_admin_and_the_typed_key_and_removes_everything()
     {
@@ -80,7 +126,7 @@ public class ProjectFeatureTests(SystemFixture system)
     }
 
     [Fact]
-    public async Task The_qa_owner_is_asked_to_review_when_a_ticket_reaches_in_review()
+    public async Task The_qa_owner_is_asked_when_a_ticket_reaches_ready_for_qa()
     {
         var admin = await system.AdminAsync();
         var project = await ProjectAsync(admin);
@@ -88,9 +134,10 @@ public class ProjectFeatureTests(SystemFixture system)
         var ticket = await TicketAsync(admin, project, qaOwnerId: reviewer.Id);
 
         (await MoveAsync(admin, ticket, TicketStatus.InReview)).EnsureSuccessStatusCode();
+        (await MoveAsync(admin, ticket, TicketStatus.ReadyForQa)).EnsureSuccessStatusCode();
 
         await SystemFixture.WaitUntilAsync(async () =>
-            (await reviewer.Notifications.GetFromJsonAsync<Feed>("/api/notifications"))!.Items.Any(item => item.Title == $"{ticket} is ready for your review"),
+            (await reviewer.Notifications.GetFromJsonAsync<Feed>("/api/notifications"))!.Items.Any(item => item.Title == $"{ticket} is ready for QA"),
             "the review request");
         var detail = await admin.Work.GetFromJsonAsync<Detail>($"/api/tickets/{ticket}");
         Assert.Equal(reviewer.Id, detail!.Card.QaOwner!.Id);

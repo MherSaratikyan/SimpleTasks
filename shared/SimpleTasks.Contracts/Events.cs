@@ -20,6 +20,9 @@ public sealed record InviteCreated(
 
 public sealed record PasswordResetRequested(string Email, string Token, DateTime ExpiresAt) : IIntegrationEvent;
 
+/// <summary>The account is gone; other services drop the person from projects and their notifications.</summary>
+public sealed record UserDeleted(Guid UserId) : IIntegrationEvent;
+
 public sealed record ProjectMembershipGranted(Guid UserId, Guid ProjectId, ProjectRole Role) : IIntegrationEvent;
 
 // Work
@@ -59,7 +62,14 @@ public sealed record EstimateThresholdCrossed(
     Guid TicketId, string Key, string Title, EstimateAlertLevel Level, int LoggedMinutes, int EstimateMinutes,
     IReadOnlyList<Guid> Recipients) : IIntegrationEvent;
 
-public enum TicketStatus { ToDo = 0, InProgress = 1, InReview = 2, Done = 3 }
+/// <summary>Values are stored, so ReadyForQa is 4 although it comes before Done; show statuses in <see cref="TicketStatuses.InOrder"/>.</summary>
+public enum TicketStatus { ToDo = 0, InProgress = 1, InReview = 2, Done = 3, ReadyForQa = 4 }
+
+public static class TicketStatuses
+{
+    public static readonly TicketStatus[] InOrder =
+        [TicketStatus.ToDo, TicketStatus.InProgress, TicketStatus.InReview, TicketStatus.ReadyForQa, TicketStatus.Done];
+}
 public enum TicketType { Task = 0, Bug = 1, Story = 2 }
 public enum TicketPriority { Lowest = 0, Low = 1, Medium = 2, High = 3, Highest = 4 }
 

@@ -18,7 +18,7 @@
             text: read('--chart-text'),
             muted: read('--chart-muted'),
             grid: read('--chart-grid'),
-            series: [1, 2, 3, 4].map(slot => read(`--series-${slot}`))
+            series: [1, 2, 3, 4, 5].map(slot => read(`--series-${slot}`))
         };
     }
 
@@ -75,7 +75,7 @@
     function draw() {
         charts.forEach(chart => chart.destroy());
         const t = tokens();
-        const [blue, orange, aqua, yellow] = t.series;
+        const [blue, orange, aqua, yellow, violet] = t.series;
 
         const flow = base(t);
         flow.interaction = { mode: 'index', intersect: false };
@@ -97,7 +97,7 @@
         moves.scales.y.stacked = true;
         const statuses = [
             ['To Do', data.toDo, blue], ['In Progress', data.inProgress, orange],
-            ['In Review', data.inReview, aqua], ['Done', data.done, yellow]
+            ['In Review', data.inReview, aqua], ['Ready for QA', data.readyForQa, violet], ['Done', data.done, yellow]
         ];
         charts.push(new Chart(document.getElementById('chart-moves'), {
             type: 'bar',
@@ -128,7 +128,7 @@
                 datasets: [{
                     label: 'Tickets',
                     data: data.current.map(item => item.count),
-                    backgroundColor: [blue, orange, aqua, yellow],
+                    backgroundColor: [blue, orange, aqua, violet, yellow],
                     borderRadius: 4,
                     borderSkipped: 'start',
                     maxBarThickness: 26

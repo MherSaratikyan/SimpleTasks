@@ -20,10 +20,11 @@ var onNetwork = !new Uri(publicUrl).IsLoopback;
 // UseContainerSql gives a throwaway run: its own SQL Server and broker, nothing kept.
 var throwaway = builder.Configuration.GetValue<bool>("UseContainerSql");
 
-var messaging = builder.AddRabbitMQ("messaging").WithManagementPlugin();
+// Kafka UI shows the topics, the messages in them and how far each consumer group has read.
+var messaging = builder.AddKafka("messaging").WithKafkaUI();
 if (!throwaway)
 {
-    messaging.WithDataVolume("simpletasks-rabbitmq");
+    messaging.WithDataVolume("simpletasks-kafka");
 }
 
 IResourceBuilder<SqlServerServerResource>? containerSql = null;

@@ -70,3 +70,24 @@ public class RetryPolicyTests
         Assert.False(SimpleTasks.Messaging.RetryPolicy.ShouldRetry(failure, SimpleTasks.Messaging.Topology.DeliveryLimit));
     }
 }
+
+public class TopologyTests
+{
+    [Fact]
+    public void Messages_are_keyed_by_ticket_first_then_project_user_or_email()
+    {
+        var ticket = Guid.NewGuid();
+        var user = Guid.NewGuid();
+        var assigned = new SimpleTasks.Contracts.TicketAssigned(ticket, "ST-1", "Title", user, user);
+        var granted = new SimpleTasks.Contracts.ProjectMembershipGranted(user, Guid.NewGuid(), SimpleTasks.Contracts.ProjectRole.Member);
+        var reset = new SimpleTasks.Contracts.PasswordResetRequested("a@b.test", "token", DateTime.UtcNow);
+
+        Assert.Equal(ticket.ToString(), SimpleTasks.Messaging.Topology.KeyFor(System.Text.Json.JsonSerializer.Serialize(assigned)));
+        Assert.Equal(granted.ProjectId.ToString(), SimpleTasks.Messaging.Topology.KeyFor(System.Text.Json.JsonSerializer.Serialize(granted)));
+        Assert.Equal("a@b.test", SimpleTasks.Messaging.Topology.KeyFor(System.Text.Json.JsonSerializer.Serialize(reset)));
+    }
+
+    [Fact]
+    public void Topic_names_round_trip_to_event_types() =>
+        Assert.Equal("TicketAssigned", SimpleTasks.Messaging.Topology.EventTypeOf(SimpleTasks.Messaging.Topology.TopicFor("TicketAssigned")));
+}

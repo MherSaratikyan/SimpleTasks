@@ -2,8 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using Microsoft.Data.SqlClient;
-using RabbitMQ.Client;
+using Confluent.Kafka;
 using SimpleTasks.Contracts;
+using SimpleTasks.Messaging;
 using Xunit;
 
 namespace SimpleTasks.IntegrationTests;
@@ -229,40 +230,62 @@ public class SystemTests(SystemFixture system)
         var message = new CommentAdded(Guid.NewGuid(), "DUP-1", title, Guid.NewGuid(), "Someone", [admin.Id]);
         var marker = new CommentAdded(Guid.NewGuid(), "DUP-2", title, Guid.NewGuid(), "Marker", [admin.Id]);
 
-        await using var connection = await new ConnectionFactory { Uri = new Uri(system.RabbitConnectionString) }.CreateConnectionAsync();
-        await using var channel = await connection.CreateChannelAsync();
         var id = Guid.NewGuid();
-        await PublishAsync(channel, id, System.Text.Json.JsonSerializer.Serialize(message));
-        await PublishAsync(channel, id, System.Text.Json.JsonSerializer.Serialize(message));
-        await PublishAsync(channel, Guid.NewGuid(), System.Text.Json.JsonSerializer.Serialize(marker));
+        await PublishAsync(id, System.Text.Json.JsonSerializer.Serialize(message));
+        await PublishAsync(id, System.Text.Json.JsonSerializer.Serialize(message));
+        await PublishAsync(Guid.NewGuid(), System.Text.Json.JsonSerializer.Serialize(marker));
 
-        // Delivery is in order, so once the marker lands both copies have been seen.
+        // One partition keeps the order, so once the marker lands both copies have been seen.
         await SystemFixture.WaitUntilAsync(async () => (await BellAsync(admin)).Contains("Marker commented on DUP-2"), "the marker event");
         Assert.Single(await BellAsync(admin), item => item == "Someone commented on DUP-1");
     }
 
     [Fact]
-    public async Task Poison_messages_go_to_the_dead_letter_queue_and_do_not_block_others()
+    public async Task Poison_messages_go_to_the_dead_letter_topic_and_do_not_block_others()
     {
         var admin = await AdminAsync();
-        await using var connection = await new ConnectionFactory { Uri = new Uri(system.RabbitConnectionString) }.CreateConnectionAsync();
-        await using var channel = await connection.CreateChannelAsync();
-        var before = await channel.MessageCountAsync("simpletasks.dead");
+        var poison = Guid.NewGuid();
 
-        await PublishAsync(channel, Guid.NewGuid(), "this is not json");
-
-        await SystemFixture.WaitUntilAsync(
-            async () => await channel.MessageCountAsync("simpletasks.dead") > before, "the poison message to be dead-lettered");
+        await PublishAsync(poison, "this is not json");
+        Assert.True(await Task.Run(() => InDeadLetterTopic(poison, TimeSpan.FromSeconds(60))), "the poison message to be dead-lettered");
 
         var after = new CommentAdded(Guid.NewGuid(), "NEXT-1", "After poison", Guid.NewGuid(), "Later", [admin.Id]);
-        await PublishAsync(channel, Guid.NewGuid(), System.Text.Json.JsonSerializer.Serialize(after));
+        await PublishAsync(Guid.NewGuid(), System.Text.Json.JsonSerializer.Serialize(after));
         await SystemFixture.WaitUntilAsync(async () => (await BellAsync(admin)).Contains("Later commented on NEXT-1"), "the next event");
     }
 
-    private static Task PublishAsync(IChannel channel, Guid id, string json) =>
-        channel.BasicPublishAsync("simpletasks.events", nameof(CommentAdded), false,
-            new BasicProperties { MessageId = id.ToString(), Type = nameof(CommentAdded), DeliveryMode = DeliveryModes.Persistent },
-            Encoding.UTF8.GetBytes(json)).AsTask();
+    private async Task PublishAsync(Guid id, string json)
+    {
+        using var producer = new ProducerBuilder<string?, string>(new ProducerConfig { BootstrapServers = system.KafkaBootstrap }).Build();
+        await producer.ProduceAsync(Topology.TopicFor(nameof(CommentAdded)), new Message<string?, string>
+        {
+            Value = json,
+            Headers = new Headers { { Topology.MessageIdHeader, Encoding.UTF8.GetBytes(id.ToString()) } }
+        });
+    }
+
+    private bool InDeadLetterTopic(Guid id, TimeSpan timeout)
+    {
+        using var consumer = new ConsumerBuilder<string?, string>(new ConsumerConfig
+        {
+            BootstrapServers = system.KafkaBootstrap,
+            GroupId = $"test-{Guid.NewGuid():N}",
+            AutoOffsetReset = AutoOffsetReset.Earliest,
+            EnableAutoCommit = false
+        }).Build();
+        consumer.Subscribe(Topology.DeadLetterTopic);
+        for (var deadline = DateTime.UtcNow + timeout; DateTime.UtcNow < deadline;)
+        {
+            var result = consumer.Consume(TimeSpan.FromSeconds(1));
+            if (result?.Message.Headers.TryGetLastBytes(Topology.MessageIdHeader, out var bytes) == true
+                && Encoding.UTF8.GetString(bytes) == id.ToString()
+                && result.Message.Headers.TryGetLastBytes(Topology.ErrorHeader, out _))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
     [Fact]
     public async Task Original_tasks_are_imported_once_and_the_source_is_unchanged()

@@ -1,16 +1,19 @@
 using System.Text;
+using Confluent.Kafka;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using RabbitMQ.Client;
 
 namespace SimpleTasks.Messaging;
 
-/// <summary>Publishes saved outbox rows in order. A crash can repeat a message but cannot lose one.</summary>
+/// <summary>
+/// The producer: writes saved outbox rows to their Kafka topics in order.
+/// A crash can repeat a message but cannot lose one.
+/// </summary>
 internal sealed class OutboxPublisher<TDb>(
     IServiceScopeFactory scopes,
-    RabbitConnection rabbit,
+    KafkaClient kafka,
     ILogger<OutboxPublisher<TDb>> logger) : BackgroundService
     where TDb : DbContext, IMessagingDbContext
 {
@@ -19,13 +22,12 @@ internal sealed class OutboxPublisher<TDb>(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        IChannel? channel = null;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                channel ??= await OpenChannelAsync(stoppingToken);
-                var published = await PublishBatchAsync(channel, stoppingToken);
+                await kafka.EnsureTopicsAsync(stoppingToken);
+                var published = await PublishBatchAsync(stoppingToken);
                 if (published < BatchSize)
                 {
                     await Task.Delay(TimeSpan.FromMilliseconds(250), stoppingToken);
@@ -38,26 +40,12 @@ internal sealed class OutboxPublisher<TDb>(
             catch (Exception exception)
             {
                 logger.LogWarning(exception, "Outbox publish failed; retrying.");
-                if (channel is not null)
-                {
-                    await channel.DisposeAsync();
-                    channel = null;
-                }
                 await Task.Delay(TimeSpan.FromSeconds(3), stoppingToken);
             }
         }
     }
 
-    private async Task<IChannel> OpenChannelAsync(CancellationToken ct)
-    {
-        var connection = await rabbit.GetAsync(ct);
-        var channel = await connection.CreateChannelAsync(
-            new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true), ct);
-        await Topology.DeclareAsync(channel, ct);
-        return channel;
-    }
-
-    private async Task<int> PublishBatchAsync(IChannel channel, CancellationToken ct)
+    private async Task<int> PublishBatchAsync(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TDb>();
@@ -70,15 +58,13 @@ internal sealed class OutboxPublisher<TDb>(
 
         foreach (var message in batch)
         {
-            var properties = new BasicProperties
+            // Awaiting the send means the broker has stored it before the row is marked published.
+            await kafka.Producer.ProduceAsync(Topology.TopicFor(message.Type), new Message<string?, string>
             {
-                MessageId = message.MessageId.ToString(),
-                Type = message.Type,
-                ContentType = "application/json",
-                DeliveryMode = DeliveryModes.Persistent
-            };
-            await channel.BasicPublishAsync(
-                Topology.Exchange, message.Type, mandatory: false, properties, Encoding.UTF8.GetBytes(message.Payload), ct);
+                Key = Topology.KeyFor(message.Payload),
+                Value = message.Payload,
+                Headers = new Headers { { Topology.MessageIdHeader, Encoding.UTF8.GetBytes(message.MessageId.ToString()) } }
+            }, ct);
             message.PublishedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
         }

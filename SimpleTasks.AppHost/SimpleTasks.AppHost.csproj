@@ -6,7 +6,7 @@
     <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Aspire.Hosting.RabbitMQ" />
+    <PackageReference Include="Aspire.Hosting.Kafka" />
     <PackageReference Include="Aspire.Hosting.SqlServer" />
     <ProjectReference Include="..\SimpleTasks\SimpleTasks.csproj" />
     <ProjectReference Include="..\services\SimpleTasks.Identity\SimpleTasks.Identity.csproj" />

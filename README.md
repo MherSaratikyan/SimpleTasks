@@ -11,8 +11,8 @@ notification bell, Gmail email, and invite-only email and password login.
 Browser ──> Web (Razor Pages, BFF) ──REST + JWT──> Identity | Work | Notifications
                     └── SignalR via YARP ───────────────────────────────┘
 
-Identity ──events──> RabbitMQ <──events── Work
-                        └──────events──> Notifications ──> Gmail SMTP
+Identity ──events──> Kafka <──events── Work
+                     └──────events──> Notifications ──> Gmail SMTP
 
 SQL Server: SimpleTasks_Identity | SimpleTasks_Work | SimpleTasks_Notifications
 ```
@@ -24,7 +24,7 @@ SQL Server: SimpleTasks_Identity | SimpleTasks_Work | SimpleTasks_Notifications
 | `services/SimpleTasks.Work` | Projects, roles, tickets, labels, comments, estimates, work logs, activity. |
 | `services/SimpleTasks.Notifications` | The bell, the email queue, reminders, email preferences. |
 | `shared/SimpleTasks.Contracts` | Event definitions and the enums they use. |
-| `shared/SimpleTasks.Messaging` | Outbox, RabbitMQ publisher, duplicate-safe consumer. |
+| `shared/SimpleTasks.Messaging` | Outbox, Kafka producer, duplicate-safe consumer. |
 | `shared/SimpleTasks.ServiceDefaults` | Telemetry, health checks, resilience, token validation. |
 | `SimpleTasks.AppHost` | Starts everything locally through .NET Aspire. |
 
@@ -34,9 +34,15 @@ How the parts work together:
   `DefaultConnection`; each service changes only the database name, in code.
 - **Events are never lost.** A service saves an event in the same transaction as
   its data, and a background publisher sends it. Consumers ignore duplicates, and
-  a message that keeps failing moves to the `simpletasks.dead` queue.
+  a message that keeps failing moves to the `simpletasks.dead` topic.
 - **Services stay independent.** If Notifications is down, tickets keep working,
-  the bell shows as unavailable, and queued events catch up when it returns.
+  the bell shows as unavailable, and waiting events catch up when it returns.
+- **Kafka carries the events.** Each event type has its own topic, such as
+  `simpletasks.TicketAssigned`. A service's outbox publisher is the producer that
+  writes to it; each service reads the topics it needs as its own consumer group
+  (`identity`, `work`, `notifications`) and commits its place only after handling a
+  message. In the Aspire run, Kafka UI (linked from the dashboard) shows the topics,
+  their messages and how far each group has read.
 
 ## Run it
 
@@ -68,7 +74,7 @@ from the Identity logs in the dashboard. Everyone else joins by invite. To send 
 email, see [docs/setup-email.md](docs/setup-email.md).
 
 To try things without touching your real databases, start a throwaway run with
-its own temporary SQL Server and RabbitMQ:
+its own temporary SQL Server and Kafka:
 
 ```bash
 dotnet run --project SimpleTasks.AppHost --launch-profile SimpleTasks.AppHost -- UseContainerSql=true
@@ -110,7 +116,7 @@ later, update `PublicUrl`; a DHCP reservation in the router keeps it fixed.
 
 Compose builds an image for each service (`saratikyan/simpletasks-identity`,
 `-work`, `-notifications` and `-web`, also published on Docker Hub) and runs them
-with RabbitMQ. By default they use the
+with Kafka. By default they use the
 SQL Server already on this computer, so you keep your data. Stop the Visual Studio
 run first, because both use port 5080.
 

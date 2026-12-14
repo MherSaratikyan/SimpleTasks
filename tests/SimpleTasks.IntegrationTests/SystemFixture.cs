@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SimpleTasks.Notifications.Data;
 using SimpleTasks.Notifications.Features;
 using Testcontainers.MsSql;
-using Testcontainers.RabbitMq;
+using Testcontainers.Kafka;
 using Xunit;
 
 [assembly: AssemblyFixture(typeof(SimpleTasks.IntegrationTests.SystemFixture))]
@@ -55,7 +55,7 @@ public sealed class ServiceFactory<TEntryPoint>(
     }
 }
 
-/// <summary>The three real services, on real ports, with a real SQL Server and RabbitMQ in throwaway containers.</summary>
+/// <summary>The three real services, on real ports, with a real SQL Server and Kafka in throwaway containers.</summary>
 public sealed class SystemFixture : IAsyncLifetime
 {
     public const string InternalKey = "integration-test-key";
@@ -63,7 +63,7 @@ public sealed class SystemFixture : IAsyncLifetime
     public const string LegacyDatabase = "OriginalSimpleTasks";
 
     private readonly MsSqlContainer _sql = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").WithEnvironment("MSSQL_MEMORY_LIMIT_MB", "1200").Build();
-    private readonly RabbitMqContainer _rabbit = new RabbitMqBuilder("rabbitmq:4.3-management").Build();
+    private readonly KafkaContainer _kafka = new KafkaBuilder("apache/kafka:4.4.0").Build();
 
     private ServiceFactory<IdentityEntryPoint> _identity = null!;
     private ServiceFactory<WorkEntryPoint> _work = null!;
@@ -74,18 +74,18 @@ public sealed class SystemFixture : IAsyncLifetime
     public Uri WorkUrl { get; private set; } = null!;
     public Uri NotificationsUrl { get; private set; } = null!;
     public string SharedConnection { get; private set; } = null!;
-    public string RabbitConnectionString => _rabbit.GetConnectionString();
+    public string KafkaBootstrap => _kafka.GetBootstrapAddress();
 
     public async ValueTask InitializeAsync()
     {
-        await Task.WhenAll(_sql.StartAsync(), _rabbit.StartAsync());
+        await Task.WhenAll(_sql.StartAsync(), _kafka.StartAsync());
         SharedConnection = new SqlConnectionStringBuilder(_sql.GetConnectionString()) { InitialCatalog = LegacyDatabase }.ConnectionString;
         await SeedOriginalTasksAsync();
 
         var shared = new Dictionary<string, string?>
         {
             ["ConnectionStrings:DefaultConnection"] = SharedConnection,
-            ["ConnectionStrings:messaging"] = RabbitConnectionString,
+            ["ConnectionStrings:messaging"] = KafkaBootstrap,
             ["Internal:ApiKey"] = InternalKey,
             ["Identity:FirstAdminEmail"] = FirstAdminEmail,
             ["Reminders:IntervalSeconds"] = "1"
@@ -109,7 +109,7 @@ public sealed class SystemFixture : IAsyncLifetime
         await _work.DisposeAsync();
         await _identity.DisposeAsync();
         await _sql.DisposeAsync();
-        await _rabbit.DisposeAsync();
+        await _kafka.DisposeAsync();
     }
 
     private async Task SeedOriginalTasksAsync()
